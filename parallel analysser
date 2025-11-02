@@ -1,0 +1,221 @@
+# ---------------------------------------------------------
+#  Import Required Libraries
+# ---------------------------------------------------------
+import pandas as pd            # For data manipulation and analysis
+import numpy as np             # For numerical operations
+import tkinter as tk           # For GUI (Graphical User Interface)
+from tkinter import filedialog, messagebox, ttk  # For GUI dialogs and tables
+import matplotlib.pyplot as plt  # For plotting charts and graphs
+
+# ---------------------------------------------------------
+#  Divide & Conquer Logic
+# ---------------------------------------------------------
+
+def compute_stats(data):
+    """Compute total, average, and peak sales for a given dataset."""
+    total = data['Price'].sum()              # Total of all sales
+    count = len(data)                        # Number of sales entries
+    return {
+        'total': total,
+        'count': count,
+        'average': total / count if count > 0 else 0,  # Average = total/count
+        'peak': data['Price'].max()          # Maximum single sale (peak)
+    }
+
+def merge_stats(left, right):
+    """Merge two sub-results from Divide and Conquer using weighted average."""
+    total = left['total'] + right['total']    # Combine totals
+    count = left['count'] + right['count']    # Combine counts
+    average = total / count if count > 0 else 0  # Weighted average
+    peak = max(left['peak'], right['peak'])   # Highest peak among both
+    return {
+        'total': total,
+        'count': count,
+        'average': average,
+        'peak': peak
+    }
+
+def divide_and_conquer(data):
+    """Recursive function to compute sales statistics using Divide & Conquer."""
+    unique_regions = data['Region'].unique()  # Get all unique regions
+    
+    #  Base case: if there's only one region, compute directly
+    if len(unique_regions) == 1:
+        return compute_stats(data)
+    
+    #  Divide: split dataset into two halves
+    mid = len(unique_regions) // 2
+    left_data = data[data['Region'].isin(unique_regions[:mid])]
+    right_data = data[data['Region'].isin(unique_regions[mid:])]
+
+    #  Conquer: recursively compute for left and right parts
+    left_stats = divide_and_conquer(left_data)
+    right_stats = divide_and_conquer(right_data)
+
+    #  Combine: merge the two halves
+    return merge_stats(left_stats, right_stats)
+
+# ---------------------------------------------------------
+#  GUI Application Class
+# ---------------------------------------------------------
+
+class SalesAnalyzerApp:
+    def __init__(self, root):
+        """Initialize the GUI layout and elements."""
+        self.root = root
+        self.root.title("📊 Parallel Sales Data Analyzer (Divide & Conquer)")  # Window title
+        self.root.geometry("850x700")  # Window size (width x height)
+        self.root.config(bg="#f8fafc")  # Background color
+
+        #  Header label
+        tk.Label(root, text="Parallel Sales Data Analyzer", 
+                 font=("Arial", 20, "bold"), bg="#f8fafc", fg="#1e293b").pack(pady=15)
+
+        #  Load CSV button
+        tk.Button(root, text="📂 Load Sales CSV", command=self.load_csv,
+                  bg="#2563eb", fg="white", font=("Arial", 12, "bold"), width=20).pack(pady=8)
+
+        #  Analyze button
+        tk.Button(root, text="⚙ Analyze Data", command=self.analyze_sales,
+                  bg="#16a34a", fg="white", font=("Arial", 12, "bold"), width=20).pack(pady=8)
+
+        #  Graphical Report button
+        tk.Button(root, text="📊 Show Graphical Report", command=self.show_graphical_report,
+                  bg="#9333ea", fg="white", font=("Arial", 12, "bold"), width=22).pack(pady=8)
+
+        #  Table for showing per-region results
+        cols = ("Region", "Total Sales", "Average Sales", "Peak Sales")
+        self.tree = ttk.Treeview(root, columns=cols, show="headings")
+
+        # Define column headings and formatting
+        for c in cols:
+            self.tree.heading(c, text=c)
+            self.tree.column(c, width=160, anchor="center")
+        self.tree.pack(pady=15, fill="x")
+
+        # 🇮🇳 Label for national (overall) result
+        self.result_label = tk.Label(root, text="", font=("Arial", 13), bg="#f8fafc", fg="#1e40af")
+        self.result_label.pack(pady=10)
+
+        # Placeholder for dataset
+        self.data = None
+
+    # ---------------------------------------------------------
+    #  Load CSV Function
+    # ---------------------------------------------------------
+    def load_csv(self):
+        """Load the sales CSV file."""
+        try:
+            # Open a file picker dialog
+            path = filedialog.askopenfilename(title="Select CSV File", 
+                                              filetypes=[("CSV Files", "*.csv")])
+            if not path:  # If user cancels
+                return
+            
+            df = pd.read_csv(path)  # Read CSV file
+
+            # Check for mandatory 'Price' column
+            if 'Price' not in df.columns:
+                messagebox.showerror("Error", "CSV must contain a 'Price' column.")
+                return
+
+            #  Simulate region column if missing (assign regions cyclically)
+            regions = ['North', 'South', 'East', 'West']
+            df['Region'] = np.tile(regions, len(df) // 4 + 1)[:len(df)]
+
+            #  Simulate Product column if missing
+            if 'Product' not in df.columns:
+                products = ['Laptop', 'Phone', 'Tablet', 'Headphones']
+                df['Product'] = np.random.choice(products, size=len(df))
+
+            # Save the loaded data
+            self.data = df
+            messagebox.showinfo("Success", f"✅ File Loaded: {path.split('/')[-1]}")
+        except Exception as e:
+            messagebox.showerror("Error", f"Failed to load CSV.\n{e}")
+
+    # ---------------------------------------------------------
+    #  Analyze Sales Function
+    # ---------------------------------------------------------
+    def analyze_sales(self):
+        """Perform analysis and display results."""
+        if self.data is None:
+            messagebox.showwarning("Warning", "Please load a CSV file first.")
+            return
+        
+        # Clear previous table entries
+        self.tree.delete(*self.tree.get_children())
+
+        # Get list of unique regions
+        regions = self.data['Region'].unique()
+        
+        # Loop through each region and compute stats
+        for region in regions:
+            stats = compute_stats(self.data[self.data['Region'] == region])
+            # Add data to table
+            self.tree.insert("", "end", values=(
+                region, 
+                f"₹{stats['total']:.2f}", 
+                f"₹{stats['average']:.2f}", 
+                f"₹{stats['peak']:.2f}"
+            ))
+
+        #  Use Divide & Conquer to compute national-level stats
+        national = divide_and_conquer(self.data)
+
+        # Display the national summary
+        result_text = (
+            f"🇮🇳 NATIONAL SALES REPORT\n"
+            f"Total Sales: ₹{national['total']:.2f}\n"
+            f"Average Sales: ₹{national['average']:.2f}\n"
+            f"Peak Sale: ₹{national['peak']:.2f}"
+        )
+        self.result_label.config(text=result_text)
+
+    # ---------------------------------------------------------
+    #  Graphical Report Function
+    # ---------------------------------------------------------
+    def show_graphical_report(self):
+        """Generate a graphical sales report by region and product."""
+        if self.data is None:
+            messagebox.showwarning("Warning", "Please analyze data first.")
+            return
+        
+        # ---  Bar Chart: Total Sales by Region ---
+        region_totals = self.data.groupby('Region')['Price'].sum()
+        plt.figure(figsize=(10, 5))
+        plt.bar(region_totals.index, region_totals.values, 
+                color=['#2563eb', '#16a34a', '#f59e0b', '#ef4444'])
+        plt.title("Total Sales by Region", fontsize=16)
+        plt.xlabel("Region")
+        plt.ylabel("Total Sales (₹)")
+        plt.grid(axis='y', linestyle='--', alpha=0.7)
+        plt.tight_layout()
+        plt.show()
+
+        # ---  Pie Chart: Sales Distribution by Region ---
+        plt.figure(figsize=(6, 6))
+        plt.pie(region_totals.values, labels=region_totals.index, autopct='%1.1f%%',
+                startangle=140, colors=['#2563eb', '#16a34a', '#f59e0b', '#ef4444'])
+        plt.title("Sales Distribution by Region", fontsize=14)
+        plt.tight_layout()
+        plt.show()
+
+        # ---  Grouped Bar Chart: Product-wise Sales per Region ---
+        region_product_sales = self.data.groupby(['Region', 'Product'])['Price'].sum().unstack().fillna(0)
+        region_product_sales.plot(kind='bar', figsize=(10, 6))
+        plt.title("Product-wise Sales by Region", fontsize=16)
+        plt.xlabel("Region")
+        plt.ylabel("Total Sales (₹)")
+        plt.legend(title="Product")
+        plt.grid(axis='y', linestyle='--', alpha=0.6)
+        plt.tight_layout()
+        plt.show()
+
+# ---------------------------------------------------------
+#  Run Application
+# ---------------------------------------------------------
+if __name__ == "__main__":
+    root = tk.Tk()              # Create main Tkinter window
+    app = SalesAnalyzerApp(root) # Initialize our app
+    root.mainloop()              # Run the GUI event loop (keeps window open)
